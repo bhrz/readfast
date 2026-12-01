@@ -19,10 +19,24 @@ There's no account. Your profile, goal and session history stay in `browser.stor
 | --- | --- |
 | First click | Speed test: read a ~390-word story, answer 3 questions. The result becomes your baseline wpm. |
 | Goal | Choose a target wpm and a number of weeks. FastRead turns this into a linear plan. |
-| Each session | Pick Pacer or Chunks, adjust speed and words per jump if you like, and press **Start reading**. It starts from the first visible line, or from the text you selected. |
-| After a session | FastRead judges the session from how you read and sets the next one. It shows why, and you can keep the old settings instead. |
+| Each session | Pick Pacer or Chunks and press **Start reading**. It starts from the first visible line, or from the text you selected. |
+| While reading | With **adaptive pace** (on by default) the speed and chunk size adjust as you read. |
+| After a session | The card shows where the pace settled and where the next session starts. |
 
-**Progression** (`lib/store.js`), without asking you anything:
+**Adaptive pace** (`lib/pacing.js`, on by default) tunes the pace during the session, AIMD-style:
+- A session starts at 88% of your baseline. Without a baseline, it starts at 88% of your speed-test result, or of 300 wpm if you haven't taken the test.
+- Every 8 chunks (lines, in Pacer mode) without friction, the pace goes up 10 wpm.
+- Friction cuts it: a re-read ×0.85 (at most once per 5 s, and back-taps within 300 ms of a chunk change are ignored), a pause over 2 s ×0.90. Skipping ahead raises it ×1.05.
+- Your own speed changes always win. After you slow down, it won't speed up again for 60 s. If you choose a chunk size, it stays for the rest of the session.
+- Chunk size follows pace (<300 → 2, <500 → 3, otherwise 4 words), with a 25 wpm margin, at most one word per 30 s.
+- Switching tabs or windows pauses the controller's clock.
+- After a session with at least 60 s of active reading, the baseline moves 30% toward the pace you held while reading smoothly. Once a site has 3 such sessions, it gets its own baseline.
+- Data is stored under `adaptive_v1`: baselines, plus the last 50 sessions with per-chunk logs for the last 10, kept under 2 MB. No page text is logged in private windows. Settings → **Reset adaptive pace** clears it.
+- All tunables are in `DEFAULTS` in `lib/pacing.js`. They can be overridden per profile through `adaptive_v1.config`.
+
+Turn it off from the **Auto** button on the reader toolbar or in Settings. With it off, FastRead works exactly as before:
+
+**Progression without adaptive pace** (`lib/store.js`), without asking you anything:
 - During a session the reader counts **re-reads** (Backspace, the rewind button, or clicking an earlier word), **pauses** you make, and any speed or chunk-size changes you make.
 - *Strain* is re-reads + ½ × pauses per 100 words. It's compared with the median of your last 8 sessions in the same mode. Until you have 3, fixed thresholds are used.
 - Strain at or below your usual: one step up (two if you're behind plan). Two smooth sessions in a row: two steps. A bit above usual: hold. Well above usual: one step back.
@@ -32,19 +46,21 @@ There's no account. Your profile, goal and session history stay in `browser.stor
 - Sessions under 40 words or 15 seconds don't count. Any speed changes you made during them are still kept.
 - "Current speed" is the average of your last 3 sessions that weren't judged too hard.
 
-**Manual settings:** the popup has speed and words-per-jump controls for the selected method. Auto-adjust starts from whatever you set.
+**Manual settings:** with adaptive pace off, the popup has speed and words-per-jump controls for the selected method. Auto-adjust starts from whatever you set.
 
-**While reading:** <kbd>Space</kbd> pauses, <kbd>Backspace</kbd> goes back a line, <kbd>←</kbd>/<kbd>→</kbd> change speed, <kbd>↑</kbd>/<kbd>↓</kbd> change chunk size, <kbd>Esc</kbd> finishes. Clicking a word moves the guide there.
+**While reading:** <kbd>Space</kbd> pauses, <kbd>Backspace</kbd> goes back a line, <kbd>←</kbd>/<kbd>→</kbd> change speed, <kbd>↑</kbd>/<kbd>↓</kbd> change chunk size, <kbd>Esc</kbd> finishes. Clicking a word moves the guide there. The **Auto** button switches adaptive pace on or off.
 
 ## Structure
 
 ```
 manifest.json        MV3, permissions: storage, activeTab, scripting, host <all_urls>
+lib/pacing.js        adaptive pace controller (pure: no DOM/storage, injectable clock)
 lib/store.js         storage, plan, progression (shared everywhere)
 lib/base.css         design tokens (light/dark)
 popup/               toolbar popup: progress, method picker, settings
 setup/               speed test + goal setup (opens in a tab)
 content/reader.js    injected on demand: pacer + chunking overlay
+tests/               unit tests for lib/pacing.js: node --test tests/*.test.js
 ```
 
 The reader never changes the page's DOM. It finds words with `Range` objects and draws a fixed overlay in a shadow root. That overlay is re-measured every frame, so scrolling and reflow are handled.

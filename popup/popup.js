@@ -2,6 +2,7 @@
 
 const $ = (sel) => document.querySelector(sel);
 let state;
+let adaptive; // adaptive_v1 data (lib/pacing.js)
 
 function show(name) {
   for (const v of document.querySelectorAll('body > section')) v.hidden = v.id !== `view-${name}`;
@@ -31,8 +32,19 @@ function renderMain() {
   $('#goal-summary').textContent = `${s.goal} wpm in ${s.weeks} weeks`;
 }
 
+/** Where an adaptive session would start (global baseline; the page's domain may differ). */
+function adaptiveStart() {
+  return Math.round(FRPacing.startPaceFor(adaptive, null, state.profile && state.profile.baselineWpm));
+}
+
 function renderMethodDetails() {
   const t = state.training;
+  if (adaptive.enabled) {
+    const w = adaptiveStart();
+    $('#pacer-detail').textContent = `Guide sweeps each line · auto from ${w} wpm`;
+    $('#chunk-detail').textContent = `Words at a glance · auto from ${w} wpm`;
+    return;
+  }
   $('#pacer-detail').textContent = `Guide sweeps each line · ${t.pacer.wpm} wpm`;
   $('#chunk-detail').textContent = `${t.chunk.size} words at a glance · ${t.chunk.wpm} wpm`;
 }
@@ -60,6 +72,16 @@ function current() {
 function renderTune() {
   const t = state.training;
   const chunk = t.method === 'chunk';
+  if (adaptive.enabled) {
+    for (const r of document.querySelectorAll('.tune-row')) r.hidden = true;
+    const base = FRPacing.baselineFor(adaptive.baseline, null);
+    $('#t-note').textContent = base == null
+      ? `Adaptive pace is on. Your first session starts at ${adaptiveStart()} wpm and speeds up while you read smoothly. Turn it off in Settings to set the pace yourself.`
+      : `Adaptive pace is on. Your baseline is ${Math.round(base)} wpm, so sessions start at ${adaptiveStart()} wpm and adjust as you read. Turn it off in Settings to set the pace yourself.`;
+    renderMethodDetails();
+    return;
+  }
+  $('#t-wpm').closest('.tune-row').hidden = false;
   $('#t-wpm').value = current().wpm;
   $('#t-size-row').hidden = !chunk;
   $('#t-size').value = t.chunk.size;
@@ -86,12 +108,20 @@ function setTune(key, value) {
 
 function renderSettings() {
   const t = state.training;
+  $('#s-adaptive').checked = adaptive.enabled;
+  $('#s-auto').disabled = adaptive.enabled;
+  $('#s-auto-row').classList.toggle('disabled', adaptive.enabled);
+  $('#s-auto-note').textContent = adaptive.enabled
+    ? 'Only used when adaptive pace is off'
+    : 'After each session, tune speed and chunk size from how you read: re-reads, pauses and your own changes';
+  const n = adaptive.sessions.length;
+  $('#reset-adaptive-note').textContent = `Clears your pace baseline and session logs (${n} session${n === 1 ? '' : 's'})`;
   $('#s-auto').checked = t.auto;
   const sel = $('#s-step');
   sel.textContent = '';
   const opts = [['', `Auto (${FRStore.step(state.profile)} wpm)`], ...FRStore.STEP_CHOICES.map((v) => [String(v), `${v} wpm`])];
   for (const [value, label] of opts) sel.append(new Option(label, value, false, value === String(t.step || '')));
-  sel.disabled = !t.auto;
+  sel.disabled = !t.auto || adaptive.enabled;
 }
 
 function renderHints(method) {
@@ -164,7 +194,7 @@ async function startReading() {
     let res;
     try {
       const target = { tabId: activeTab.id };
-      const loaded = await browser.scripting.executeScript({ target, files: ['/lib/store.js', '/content/reader.js'] }); // absolute: Firefox resolves relative paths against popup/
+      const loaded = await browser.scripting.executeScript({ target, files: ['/lib/pacing.js', '/lib/store.js', '/content/reader.js'] }); // absolute: Firefox resolves relative paths against popup/
       const loadErr = loaded.find((r) => r.error);
       if (loadErr) throw new Error(`Script error: ${loadErr.error}`);
 
@@ -212,11 +242,28 @@ async function resetAll() {
   }
   await FRStore.reset();
   state = await FRStore.load();
+  adaptive = await FRStore.loadAdaptive();
   show('welcome');
 }
 
+let resetAdaptiveArmed = false;
+async function resetAdaptive() {
+  const label = $('#reset-adaptive-label');
+  if (!resetAdaptiveArmed) {
+    resetAdaptiveArmed = true;
+    label.textContent = 'Click again to clear pace data';
+    setTimeout(() => { resetAdaptiveArmed = false; label.textContent = 'Reset adaptive pace'; }, 4000);
+    return;
+  }
+  resetAdaptiveArmed = false;
+  adaptive = await FRStore.updateAdaptive((d) => FRPacing.resetData(d));
+  label.textContent = 'Adaptive pace cleared';
+  renderSettings();
+  renderTune();
+}
+
 async function init() {
-  state = await FRStore.load();
+  [state, adaptive] = await Promise.all([FRStore.load(), FRStore.loadAdaptive()]);
 
   $('#btn-test').addEventListener('click', () => openSetup());
   $('#btn-settings').addEventListener('click', () => show('settings'));
@@ -224,6 +271,13 @@ async function init() {
   $('#btn-retest').addEventListener('click', () => openSetup());
   $('#btn-goal').addEventListener('click', () => openSetup('goal'));
   $('#btn-reset').addEventListener('click', resetAll);
+  $('#btn-reset-adaptive').addEventListener('click', resetAdaptive);
+  $('#s-adaptive').addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    adaptive = await FRStore.updateAdaptive((d) => { d.enabled = on; });
+    renderSettings();
+    renderTune();
+  });
   $('#btn-start').addEventListener('click', startReading);
   $('#btn-allow').addEventListener('click', allowSite);
   for (const b of document.querySelectorAll('.method')) {

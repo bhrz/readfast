@@ -89,8 +89,12 @@
       <span class="icon-btn-spacer"></span>
     </header>
     <div class="list">
-      <label class="row" for="s-auto">
-        <span><b>Auto-adjust</b><small>After each session, tune speed and chunk size from how you read: re-reads, pauses and your own changes</small></span>
+      <label class="row" for="s-adaptive">
+        <span><b>Adaptive pace</b><small>Tune speed and chunk size while you read: faster while it goes smoothly, slower when you re-read, pause or slow down</small></span>
+        <input type="checkbox" id="s-adaptive" class="switch">
+      </label>
+      <label class="row" for="s-auto" id="s-auto-row">
+        <span><b>Auto-adjust between sessions</b><small id="s-auto-note">After each session, tune speed and chunk size from how you read: re-reads, pauses and your own changes</small></span>
         <input type="checkbox" id="s-auto" class="switch">
       </label>
       <div class="row">
@@ -107,6 +111,9 @@
         <span><b>Change goal</b><small id="goal-summary"></small></span>
         <span class="chev">›</span>
       </button>
+      <button class="row" id="btn-reset-adaptive">
+        <span><b id="reset-adaptive-label">Reset adaptive pace</b><small id="reset-adaptive-note">Clears your pace baseline and session logs</small></span>
+      </button>
       <button class="row danger" id="btn-reset">
         <span><b id="reset-label">Reset all data</b><small>Deletes your profile and history from this browser</small></span>
       </button>
@@ -114,6 +121,7 @@
     <p class="fine">All data is stored locally in this browser.</p>
   </section>
 
+  <script src="../lib/pacing.js"></script>
   <script src="../lib/store.js"></script>
   <script src="popup.js"></script>
 </body>

@@ -13,6 +13,7 @@
   try { if (globalThis.__fastread) globalThis.__fastread.stop(); } catch (e) { /* stale instance */ }
 
   const Store = globalThis.FRStore;
+  const Pacing = globalThis.FRPacing;
   const SKIP = [
     'script', 'style', 'noscript', 'template', 'textarea', 'input', 'select', 'button',
     'svg', 'math', 'nav', 'aside', 'footer', 'pre', '[hidden]', '[aria-hidden="true"]',
@@ -183,7 +184,26 @@
 
   // ---- loop --------------------------------------------------------------
 
-  const unitDuration = (u) => ((u.b - u.a + 1) / S.wpm) * 60000;
+  // In adaptive mode each unit keeps the pace it was shown at (u.wpm), so
+  // automatic changes apply from the next unit on.
+  const unitDuration = (u) => ((u.b - u.a + 1) / (u.wpm || S.wpm)) * 60000;
+
+  /** Make u the current unit and, in adaptive mode, report it to the controller. */
+  function showUnit(u) {
+    S.unit = u;
+    if (!u || !S.ctl) return;
+    u.wpm = S.wpm;
+    const text = S.words.slice(u.a, u.b + 1).map((w) => w.text).join(' ');
+    S.ctl.chunkShown({ words: u.b - u.a + 1, text, displayMs: unitDuration(u) });
+    syncCtl(false);
+  }
+
+  /** Rebuild the current unit from word i after a layout or size change, keeping its pace. */
+  function remeasure(i) {
+    const old = S.unit;
+    S.unit = nextUnit(i);
+    if (S.unit && old && old.wpm) S.unit.wpm = old.wpm;
+  }
 
   function frame(ts) {
     if (!S || S.ended) return;
@@ -198,6 +218,7 @@
       }
     }
     if (S && !S.ended) {
+      if (S.ctl) tickDisplay(ts);
       draw();
       S.raf = requestAnimationFrame(frame);
     }
@@ -209,7 +230,7 @@
       if (S.t < d) return;
       S.t -= d;
       S.read += S.unit.b - S.unit.a + 1;
-      S.unit = nextUnit(S.unit.b + 1);
+      showUnit(nextUnit(S.unit.b + 1));
     }
     finish('end');
   }
@@ -230,7 +251,7 @@
     if (!lb) {
       // Layout changed: re-measure from where we are.
       S.line = null;
-      S.unit = nextUnit(u.a);
+      remeasure(u.a);
       return;
     }
     place(ui.band, lb.left - 6, lb.top - 3, lb.width + 12, lb.height + 6);
@@ -273,20 +294,111 @@
     S.lastTs = null;
     if (p) S.userPaused = !!byUser;
     if (p && byUser) S.stats.pauses++;
+    if (S.ctl) {
+      if (p) S.ctl.pause(!!byUser);
+      else { S.ctl.resume(); syncCtl(false); } // a long user pause eases the pace
+    }
     S.ui.hud.classList.toggle('paused', p);
     S.ui.pause.title = p ? 'Resume (Space)' : 'Pause (Space)';
   }
 
   function setWpm(v) {
+    const prev = S.wpm;
     S.wpm = clamp(Store.round5(v), Store.WPM_MIN, Store.WPM_MAX);
+    if (S.ctl && S.wpm !== prev) {
+      // Manual changes win, apply to the current unit too, and teach the controller.
+      S.ctl.event(S.wpm < prev ? 'manual_slow_down' : 'manual_speed_up', S.wpm);
+      if (S.unit) S.unit.wpm = S.wpm;
+      syncCtl(true, prev);
+      return;
+    }
     renderHud();
   }
 
   function setSize(v) {
     if (S.mode !== 'chunk') return;
     S.size = clamp(v, Store.SIZE_MIN, Store.SIZE_MAX);
-    S.unit = chunkAt(S.unit ? S.unit.a : 0);
+    S.sizeManual = true;
+    if (S.ctl) S.ctl.manualChunk(S.size);
+    const old = S.unit;
+    S.unit = chunkAt(old ? old.a : 0);
+    if (S.unit && old && old.wpm) S.unit.wpm = old.wpm;
     renderHud();
+  }
+
+  // ---- adaptive pace -----------------------------------------------------
+
+  function makeController(extra) {
+    const d = S.adaptiveData;
+    return Pacing.createController(Object.assign({
+      config: d.config,
+      baseline: d.baseline,
+      domain: S.domain,
+      seedPace: S.seedPace,
+      useChunks: S.mode === 'chunk',
+      logText: !S.incognito,
+    }, extra));
+  }
+
+  /** Take pace and chunk size from the controller. Chunk size applies from the next chunk. */
+  function syncCtl(manual, prev = S.wpm) {
+    S.wpm = S.ctl.pace;
+    if (S.mode === 'chunk') S.size = S.ctl.chunk;
+    if (manual) S.disp.samples = []; // show the user's own change at once, unsmoothed
+    if (Math.round(S.wpm) !== Math.round(prev)) {
+      S.disp.arrow = S.wpm > prev ? '↑' : '↓';
+      S.disp.arrowUntil = performance.now() + 1500;
+    }
+    if (S.ui) renderHud();
+  }
+
+  function ctlEvent(type) {
+    if (!S.ctl) return;
+    const prev = S.wpm;
+    S.ctl.event(type);
+    syncCtl(false, prev);
+  }
+
+  /** Pace label: averaged over the last 5 s so it doesn't flicker; arrow for 1.5 s after a change. */
+  function tickDisplay(ts) {
+    const d = S.disp;
+    d.samples.push([ts, S.wpm]);
+    while (d.samples.length > 1 && ts - d.samples[0][0] > 5000) d.samples.shift();
+    const v = Math.round(d.samples.reduce((a, x) => a + x[1], 0) / d.samples.length);
+    const arrow = ts < d.arrowUntil ? d.arrow : '';
+    if (v === d.shown && arrow === d.shownArrow) return;
+    d.shown = v;
+    d.shownArrow = arrow;
+    S.ui.wpm.textContent = v;
+    S.ui.arrow.textContent = arrow;
+  }
+
+  function onFocusChange() {
+    if (!S || S.ended || !S.ctl) return;
+    S.ctl.event(document.hidden || !document.hasFocus() ? 'focus_lost' : 'focus_gained');
+  }
+
+  /** The toolbar switch. Off means MVP behaviour from here on; the choice is remembered. */
+  function toggleAdaptive() {
+    const on = !S.ctl;
+    if (on) {
+      S.ctl = makeController({
+        startPace: S.wpm,
+        startChunk: S.mode === 'chunk' ? S.size : undefined,
+        chunkPinned: !!S.sizeManual,
+      });
+      if (S.paused) S.ctl.pause(S.userPaused);
+    } else {
+      S.ctl = null;
+      S.wpm = clamp(Store.round5(S.wpm), Store.WPM_MIN, Store.WPM_MAX);
+      if (S.unit) delete S.unit.wpm;
+      // The per-session auto-adjust judges manual changes from here on.
+      S.startWpm = S.wpm;
+      S.startSize = S.size;
+    }
+    S.disp.samples = [];
+    renderHud();
+    Store.updateAdaptive((d) => { d.enabled = on; }).catch((e) => console.warn('FastRead: saving adaptive setting failed', e));
   }
 
   /** Index of the word the guide is on right now. */
@@ -309,11 +421,11 @@
       const pos = position();
       S.read += pos - S.unit.a; // words already passed in the current unit
       if (i < pos) S.read = Math.max(0, S.read - (pos - i));
-      if (i < pos - 1) S.stats.regressions++;
-      else if (i > pos + 1) S.stats.skips++;
+      if (i < pos - 1) { S.stats.regressions++; ctlEvent('regression'); }
+      else if (i > pos + 1) { S.stats.skips++; ctlEvent('skip_ahead'); }
     }
     S.line = null;
-    S.unit = nextUnit(i);
+    showUnit(nextUnit(i));
     S.t = 0;
     S.delay = 350;
     if (!S.unit) finish('end');
@@ -343,8 +455,20 @@
   }
 
   function renderHud() {
-    S.ui.wpm.textContent = S.wpm;
-    S.ui.size.textContent = S.size;
+    const ui = S.ui;
+    const auto = !!S.ctl;
+    ui.hud.classList.toggle('auto', auto);
+    ui.autoBtn.setAttribute('aria-pressed', String(auto));
+    ui.autoBtn.title = auto ? 'Adaptive pace is on: click to set the pace yourself' : 'Adaptive pace is off: click to let FastRead tune the pace';
+    ui.wpmUnit.textContent = auto ? 'WPM' : 'wpm';
+    if (auto) {
+      S.disp.shown = null;
+      tickDisplay(performance.now());
+    } else {
+      ui.wpm.textContent = S.wpm;
+      ui.arrow.textContent = '';
+    }
+    ui.size.textContent = S.size;
   }
 
   function onKey(e) {
@@ -390,7 +514,7 @@
   function onResize() {
     if (!S || !S.unit) return;
     S.line = null;
-    S.unit = nextUnit(S.unit.a);
+    remeasure(S.unit.a);
   }
 
   function onUiClick(e) {
@@ -403,6 +527,7 @@
       case 'faster': setWpm(S.wpm + 10); break;
       case 'smaller': setSize(S.size - 1); break;
       case 'bigger': setSize(S.size + 1); break;
+      case 'auto': toggleAdaptive(); break;
       case 'finish': finish('user'); break;
       case 'close': teardown(); break;
       case 'keep': keepSessionSettings(); break;
@@ -429,6 +554,7 @@
 
     const seconds = S.active / 1000;
     const words = S.read;
+    const summary = S.ctl ? S.ctl.end({ wordsRead: words, completed: reason === 'end' }) : null;
     const wpm = seconds > 0 ? Math.round(words / (seconds / 60)) : 0;
     ui.cTitle.textContent = reason === 'end' ? 'You reached the end' : 'Session complete';
     ui.cWords.textContent = words;
@@ -441,28 +567,50 @@
     ui.closeBtn.focus();
 
     const sess = S;
-    save(words, seconds).then(
+    save(words, seconds, summary).then(
       (res) => { if (S === sess) showOutcome(res); },
       (e) => { if (S === sess) ui.next.textContent = `Couldn't save this session (${e.message}).`; }
     );
   }
 
-  async function save(words, seconds) {
+  async function save(words, seconds, summary) {
+    const sess = S; // the card can be closed while we're saving
     const state = await Store.load();
     const res = Store.recordSession(state, {
-      mode: S.mode,
+      mode: sess.mode,
       words,
       seconds,
-      startWpm: S.startWpm,
-      endWpm: S.wpm,
-      startSize: S.startSize,
-      chunkSize: S.size,
-      regressions: S.stats.regressions,
-      pauses: Math.max(0, S.stats.pauses),
-      skips: S.stats.skips,
+      startWpm: sess.startWpm,
+      endWpm: Math.round(sess.wpm),
+      startSize: sess.startSize,
+      chunkSize: sess.size,
+      regressions: sess.stats.regressions,
+      pauses: Math.max(0, sess.stats.pauses),
+      skips: sess.stats.skips,
+      adaptive: !!summary,
     });
     await Store.save(state);
-    return { state, ...res };
+    let adaptive = null;
+    if (summary) {
+      const data = await Store.loadAdaptive();
+      adaptive = Pacing.recordSession(data, summary, sess.seedPace);
+      adaptive.summary = summary;
+      await Store.saveAdaptive(data);
+    }
+    return { state, ...res, adaptive };
+  }
+
+  function showAdaptiveOutcome(a) {
+    const ui = S.ui;
+    const s = a.summary;
+    const w = (v) => Math.round(v);
+    ui.reason.textContent = w(s.startPace) === w(s.endPace)
+      ? `Adaptive pace held at ${w(s.endPace)} WPM.`
+      : `Adaptive pace went from ${w(s.startPace)} to ${w(s.endPace)} WPM, steady around ${w(s.stablePace)}.`;
+    const next = `Next session starts at ${w(a.nextStartPace)} WPM.`;
+    if (a.qualified) ui.next.textContent = `Your baseline is now ${w(a.baseline)} WPM. ${next}`;
+    else if (a.baseline != null) ui.next.textContent = `Under a minute of active reading, so your baseline stays at ${w(a.baseline)} WPM. ${next}`;
+    else ui.next.textContent = `Read for at least a minute to set your baseline. ${next}`;
   }
 
   function nextText(t) {
@@ -473,9 +621,10 @@
     return `Next session: ${t.pacer.wpm} wpm${delta(t.pacer.wpm - S.wpm)}.`;
   }
 
-  function showOutcome({ state, entry, reason, adjusted }) {
+  function showOutcome({ state, entry, reason, adjusted, adaptive }) {
     const ui = S.ui;
     const t = state.training;
+    if (adaptive) { showAdaptiveOutcome(adaptive); return; }
     if (!entry.counted) {
       ui.next.textContent = `Too short to count toward your progress. Read for at least ${Store.MIN_SECONDS} seconds and ${Store.MIN_WORDS} words.`;
       return;
@@ -536,6 +685,14 @@
     .val b { color: #fff; font-weight: 650; }
     .hud .done { padding: 0 14px; background: #4c6ef5; color: #fff; font-weight: 600; margin-left: 4px; }
     .hud .done:hover { background: #5c7cfa; }
+    .hud .pace { min-width: 64px; }
+    .auto-tag { display: none; color: #91a7ff; }
+    .hud.auto .auto-tag { display: inline; }
+    .arrow { display: inline-block; width: 0; color: #91a7ff; font-weight: 700; }
+    .hud.auto .arrow { width: 12px; text-align: right; }
+    .hud .auto-btn { padding: 0 10px; font-size: 12px; color: rgba(255,255,255,.65); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+    .hud .auto-btn[aria-pressed="true"] { color: #fff; background: rgba(76, 110, 245, .45); box-shadow: none; }
+    .hud .auto-btn[aria-pressed="true"]:hover { background: rgba(76, 110, 245, .6); }
     .ic-play { display: none; } .paused .ic-play { display: block; } .paused .ic-pause { display: none; }
 
     .scrim {
@@ -588,7 +745,7 @@
       <span class="sep"></span>
       <div class="ctl">
         <button data-act="slower" title="Slower (←)" aria-label="Slower">−</button>
-        <span class="val"><b class="wpm"></b> wpm</span>
+        <span class="val pace" aria-live="off"><span class="auto-tag">Auto · </span><b class="wpm"></b> <span class="wpm-unit">wpm</span><span class="arrow" aria-hidden="true"></span></span>
         <button data-act="faster" title="Faster (→)" aria-label="Faster">+</button>
       </div>
       <span class="sep size-ctl"></span>
@@ -597,6 +754,8 @@
         <span class="val"><b class="size"></b> words</span>
         <button data-act="bigger" title="More words (↑)" aria-label="More words per chunk">+</button>
       </div>
+      <span class="sep"></span>
+      <button class="auto-btn" data-act="auto" aria-pressed="false" aria-label="Adaptive pace">Auto</button>
       <button class="done" data-act="finish" title="Finish (Esc)">Finish</button>
     </div>
     <div class="scrim" hidden>
@@ -633,6 +792,7 @@
       host,
       band: q('.band'), hl: q('.hl'), track: q('.track'), dot: q('.dot'),
       hud: q('.hud'), pause: q('[data-act="pause"]'), wpm: q('.wpm'), size: q('.size'),
+      wpmUnit: q('.wpm-unit'), arrow: q('.arrow'), autoBtn: q('[data-act="auto"]'),
       scrim: q('.scrim'), cTitle: q('#fr-title'), cWords: q('.c-words'), cTime: q('.c-time'), cWpm: q('.c-wpm'),
       reason: q('.reason'), next: q('.next'), keep: q('[data-act="keep"]'),
       closeBtn: q('[data-act="close"]'),
@@ -649,6 +809,9 @@
     window.removeEventListener('keydown', onKey, true);
     document.removeEventListener('click', onPageClick, true);
     document.removeEventListener('visibilitychange', onVisibility);
+    document.removeEventListener('visibilitychange', onFocusChange);
+    window.removeEventListener('blur', onFocusChange);
+    window.removeEventListener('focus', onFocusChange);
     window.removeEventListener('resize', onResize);
     if (S.ui) S.ui.host.remove();
     S = null;
@@ -657,8 +820,10 @@
   async function start(mode) {
     teardown();
     mode = mode === 'chunk' ? 'chunk' : 'pacer';
-    const state = await Store.load();
+    const [state, adaptiveData] = await Promise.all([Store.load(), Store.loadAdaptive()]);
     const t = state.training;
+    let incognito = false;
+    try { incognito = !!browser.extension.inIncognitoContext; } catch (e) { /* not exposed here */ }
 
     let found = null;
     const range = selectionRange();
@@ -696,7 +861,19 @@
       lastTs: null,
       scrollAt: 0,
       ended: false,
+      // adaptive pace (lib/pacing.js); ctl is null when it's off
+      ctl: null,
+      adaptiveData,
+      domain: location.hostname || null,
+      seedPace: state.profile ? state.profile.baselineWpm : null,
+      incognito,
+      disp: { samples: [], arrow: '', arrowUntil: 0, shown: null, shownArrow: '' },
     };
+    if (adaptiveData.enabled) {
+      S.ctl = makeController({});
+      S.wpm = S.startWpm = S.ctl.pace;
+      if (mode === 'chunk') S.size = S.startSize = S.ctl.chunk;
+    }
     if (range) window.getSelection().removeAllRanges();
 
     S.unit = nextUnit(range ? 0 : firstVisibleWord());
@@ -705,11 +882,15 @@
       return { ok: false, error: "Couldn't find visible text to read on this page." };
     }
     buildUI();
+    showUnit(S.unit);
     renderHud();
 
     window.addEventListener('keydown', onKey, true);
     document.addEventListener('click', onPageClick, true);
     document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('visibilitychange', onFocusChange);
+    window.addEventListener('blur', onFocusChange);
+    window.addEventListener('focus', onFocusChange);
     window.addEventListener('resize', onResize);
     S.raf = requestAnimationFrame(frame);
     return { ok: true, words: S.words.length };
