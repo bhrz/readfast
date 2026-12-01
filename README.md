@@ -49,7 +49,7 @@ The package is unminified source, so no separate source upload is needed.
 - Your own speed changes always win. After you slow down, it won't speed up again for 60 s. If you choose a chunk size, it stays for the rest of the session.
 - Chunk size follows pace (<300 → 2, <500 → 3, otherwise 4 words), with a 25 wpm margin, at most one word per 30 s.
 - Switching tabs or windows pauses the controller's clock.
-- After a session with at least 60 s of active reading, the baseline moves 30% toward the pace you held while reading smoothly. Once a site has 3 such sessions, it gets its own baseline.
+- After a session with at least 60 s of active reading, the baseline moves 30% toward the pace you held while reading smoothly. It only goes down if the session had a re-read, a long pause or a manual slow-down, so short sessions that end before the warm-up catches up don't pull it down. Once a site has 3 such sessions, it gets its own baseline.
 - Data is stored under `adaptive_v1`: baselines, plus the last 50 sessions with per-chunk logs for the last 10, kept under 2 MB. No page text is logged in private windows. Settings → **Reset adaptive pace** clears it.
 - All tunables are in `DEFAULTS` in `lib/pacing.js`. They can be overridden per profile through `adaptive_v1.config`.
 

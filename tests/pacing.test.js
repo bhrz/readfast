@@ -224,6 +224,40 @@ test('session 2 starts at 88% of the baseline written by session 1; short sessio
   assert.equal(data.baseline.global, Math.round((0.7 * written + 0.3 * 500) * 10) / 10);
 });
 
+test('a clean session never lowers the baseline; one with friction can', () => {
+  const clock = fakeClock();
+  const data = P.emptyData();
+  data.baseline.global = 330;
+  data.baseline.byDomain['example.com'] = { pace: 330, sessions: 3 };
+
+  // One clean minute that warmed up from 290 and steadied around 310, under the 330 baseline.
+  const clean = session(data, clock, { ms: 61000, paceFn: () => 310 });
+  assert.ok(clean.res.qualified);
+  assert.ok(clean.summary.stablePace < 330);
+  assert.equal(P.struggled(clean.summary), false);
+  assert.equal(clean.res.held, true);
+  assert.equal(data.baseline.global, 330);
+  assert.equal(data.baseline.byDomain['example.com'].pace, 330);
+  assert.equal(data.baseline.byDomain['example.com'].sessions, 4);
+
+  // A clean session above the baseline still raises it.
+  const fast = session(data, clock, { ms: 61000, paceFn: () => 400 });
+  assert.equal(fast.res.held, false);
+  assert.equal(data.baseline.global, 351);
+
+  // A session with a re-read may lower it.
+  const ctl = P.createController({ clock, baseline: data.baseline, domain: 'example.com' });
+  read(ctl, clock, 20);
+  clock.tick(1000);
+  ctl.event('regression');
+  while (ctl.activeReadingMs() < 61000) read(ctl, clock, 1);
+  const summary = ctl.end({ wordsRead: 300 });
+  assert.equal(P.struggled(summary), true);
+  const res = P.recordSession(data, summary);
+  assert.equal(res.held, false);
+  assert.ok(data.baseline.global < 351);
+});
+
 test('domain baseline is used only after 3 qualifying sessions on that domain', () => {
   const clock = fakeClock();
   const data = P.emptyData();

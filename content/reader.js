@@ -608,7 +608,8 @@
       ? `Adaptive pace held at ${w(s.endPace)} WPM.`
       : `Adaptive pace went from ${w(s.startPace)} to ${w(s.endPace)} WPM, steady around ${w(s.stablePace)}.`;
     const next = `Next session starts at ${w(a.nextStartPace)} WPM.`;
-    if (a.qualified) ui.next.textContent = `Your baseline is now ${w(a.baseline)} WPM. ${next}`;
+    if (a.qualified && a.held) ui.next.textContent = `No re-reads or long pauses, so your baseline stays at ${w(a.baseline)} WPM. ${next}`;
+    else if (a.qualified) ui.next.textContent = `Your baseline is now ${w(a.baseline)} WPM. ${next}`;
     else if (a.baseline != null) ui.next.textContent = `Under a minute of active reading, so your baseline stays at ${w(a.baseline)} WPM. ${next}`;
     else ui.next.textContent = `Read for at least a minute to set your baseline. ${next}`;
   }
