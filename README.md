@@ -1,28 +1,48 @@
 # FastRead
 
-A Firefox extension for speed-reading practice on any web page, using two methods:
+Speed-reading practice for Firefox, on the pages you already read. A guide line or highlighted word groups pace your eyes, and the speed adapts as you read.
+
+![Pacer mode: a guide sweeps under each line of an article](store/screenshots/1-pacer.png)
 
 - **Pacer (meta-guiding).** A guide sweeps under each line at your target speed, and your eyes follow it.
-- **Chunks (word chunking).** Groups of words are highlighted in turn, so you learn to take in several words in one glance.
+- **Chunks (word chunking).** Groups of 2 to 5 words light up in turn, so you learn to take in several words at a glance.
+- **Adaptive pace.** Each session starts a little below your usual speed and speeds up while you read smoothly. When you re-read or pause, it backs off.
+- **Speed test and goal plan.** A 2-minute test sets your starting speed. Then pick a target and a timeframe, and FastRead tracks you against the plan.
 
-There's no account. Your profile, goal and session history stay in `browser.storage.local`.
+| | |
+| --- | --- |
+| ![Chunks mode](store/screenshots/2-chunks.png) | ![Popup with progress and method picker](store/screenshots/3-popup.png) |
+| ![Session summary](store/screenshots/4-summary.png) | ![Goal setup](store/screenshots/5-setup.png) |
 
-## Try it
+## Privacy
 
-1. Open `about:debugging#/runtime/this-firefox` in Firefox.
-2. Click **Load Temporary Add-on…** and select `manifest.json` in this folder.
-3. Click the FastRead toolbar icon. On first run it opens the speed test.
+No account, no analytics, no network requests. Your profile and history stay in `browser.storage.local`. FastRead runs only on the tab where you press **Start reading**, and it never changes the page: it draws its own overlay on top.
+
+## Install from source
+
+Requires Firefox 140 or later (142 on Android).
+
+1. Clone this repository.
+2. Open `about:debugging#/runtime/this-firefox` in Firefox.
+3. Click **Load Temporary Add-on…** and select `manifest.json` in the cloned folder.
+4. Click the FastRead toolbar icon. On first run it opens the speed test.
+
+A temporary add-on is removed when Firefox restarts.
 
 ## Development
 
+Needs Node.js. There's no build step: the extension is the source as-is.
+
 ```sh
 npm install
-npm test          # unit tests
+npm test          # unit tests (node --test)
 npm start         # launch Firefox with the add-on loaded (auto-reloads on save)
 npm run build     # test + lint + zip -> web-ext-artifacts/fastread-<version>.zip
 ```
 
-## Releasing to addons.mozilla.org
+Bug reports and pull requests are welcome in [Issues](https://github.com/bhrz/readfast/issues). Please run `npm test` and `npm run lint` before opening a PR.
+
+### Releasing to addons.mozilla.org
 
 1. Bump `version` in `manifest.json` (and `package.json`).
 2. `npm run build`.
@@ -92,4 +112,4 @@ The reader never changes the page's DOM. It finds words with `Range` objects and
 
 ## License
 
-MIT
+[MIT](LICENSE)

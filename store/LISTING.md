@@ -24,7 +24,7 @@ The article in the screenshots is original sample text written for this listing.
 
 - **Category:** Other. AMO has no reading or education category.
 - **Tags:** speed reading, reading, productivity, focus, education.
-- **Support:** a GitHub issues URL or an email address you're happy to publish.
+- **Support:** <https://github.com/bhrz/readfast/issues>. **Homepage:** <https://github.com/bhrz/readfast>.
 - **Privacy policy:** not required. FastRead collects nothing (`data_collection_permissions: none`).
 
 ## Icon
