@@ -24,12 +24,17 @@ function renderMain() {
   $('#week').textContent = s.week > s.weeks ? 'Plan complete' : `Week ${s.week} of ${s.weeks}`;
   $('#sessions').textContent = `${s.sessionCount} session${s.sessionCount === 1 ? '' : 's'}`;
 
-  $('#pacer-detail').textContent = `Guide sweeps each line · ${t.pacer.wpm} wpm`;
-  $('#chunk-detail').textContent = `${t.chunk.size} words at a glance · ${t.chunk.wpm} wpm`;
   selectMethod(t.method, false);
   drawSpark(s.history);
+  renderSettings();
 
   $('#goal-summary').textContent = `${s.goal} wpm in ${s.weeks} weeks`;
+}
+
+function renderMethodDetails() {
+  const t = state.training;
+  $('#pacer-detail').textContent = `Guide sweeps each line · ${t.pacer.wpm} wpm`;
+  $('#chunk-detail').textContent = `${t.chunk.size} words at a glance · ${t.chunk.wpm} wpm`;
 }
 
 function selectMethod(method, persist = true) {
@@ -37,14 +42,60 @@ function selectMethod(method, persist = true) {
     b.setAttribute('aria-checked', String(b.dataset.method === method));
   }
   renderHints(method);
+  renderTune();
   if (persist && state.training.method !== method) {
     state.training.method = method;
     FRStore.save(state);
   }
 }
 
+// ---- manual tuning -------------------------------------------------------
+
+/** The settings object the selected method reads its speed from. */
+function current() {
+  const t = state.training;
+  return t.method === 'chunk' ? t.chunk : t.pacer;
+}
+
+function renderTune() {
+  const t = state.training;
+  const chunk = t.method === 'chunk';
+  $('#t-wpm').value = current().wpm;
+  $('#t-size-row').hidden = !chunk;
+  $('#t-size').value = t.chunk.size;
+  $('#t-size-row .sfx').textContent = t.chunk.size === 1 ? 'word' : 'words';
+
+  const auto = t.auto
+    ? 'Auto-adjust is on: FastRead tunes this after each session.'
+    : 'Auto-adjust is off: these stay as you set them.';
+  const jump = chunk ? `One jump every ${((t.chunk.size / t.chunk.wpm) * 60).toFixed(2)} s. ` : '';
+  $('#t-note').textContent = jump + auto;
+  renderMethodDetails();
+}
+
+function setTune(key, value) {
+  const S = FRStore;
+  if (!Number.isFinite(value)) { renderTune(); return; }
+  if (key === 'wpm') current().wpm = S.clamp(S.round5(value), S.WPM_MIN, S.WPM_MAX);
+  else state.training.chunk.size = S.clamp(Math.round(value), S.SIZE_MIN, S.SIZE_MAX);
+  renderTune();
+  FRStore.save(state); // save right away: the popup can close at any moment
+}
+
+// ---- auto-adjust settings ------------------------------------------------
+
+function renderSettings() {
+  const t = state.training;
+  $('#s-auto').checked = t.auto;
+  const sel = $('#s-step');
+  sel.textContent = '';
+  const opts = [['', `Auto (${FRStore.step(state.profile)} wpm)`], ...FRStore.STEP_CHOICES.map((v) => [String(v), `${v} wpm`])];
+  for (const [value, label] of opts) sel.append(new Option(label, value, false, value === String(t.step || '')));
+  sel.disabled = !t.auto;
+}
+
 function renderHints(method) {
-  const hints = [[['Space'], 'pause'], [['←', '→'], 'speed']];
+  const hints = [[['Space'], 'pause'], [['⌫'], 'back a line'], [['←', '→'], 'speed']];
   if (method === 'chunk') hints.push([['↑', '↓'], 'words']);
   hints.push([['Esc'], 'finish']);
 
@@ -178,6 +229,25 @@ async function init() {
   for (const b of document.querySelectorAll('.method')) {
     b.addEventListener('click', () => selectMethod(b.dataset.method));
   }
+  for (const b of document.querySelectorAll('[data-tune]')) {
+    b.addEventListener('click', () => {
+      const key = b.dataset.tune;
+      const now = key === 'wpm' ? current().wpm : state.training.chunk.size;
+      setTune(key, now + Number(b.dataset.d));
+    });
+  }
+  $('#t-wpm').addEventListener('change', (e) => setTune('wpm', parseFloat(e.target.value)));
+  $('#t-size').addEventListener('change', (e) => setTune('size', parseFloat(e.target.value)));
+  $('#s-auto').addEventListener('change', (e) => {
+    state.training.auto = e.target.checked;
+    renderSettings();
+    renderTune();
+    FRStore.save(state);
+  });
+  $('#s-step').addEventListener('change', (e) => {
+    state.training.step = e.target.value ? Number(e.target.value) : null;
+    FRStore.save(state);
+  });
 
   if (!state.profile) {
     show('welcome');

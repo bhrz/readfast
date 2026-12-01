@@ -266,31 +266,80 @@
 
   // ---- controls ----------------------------------------------------------
 
-  function setPaused(p) {
+  /** `byUser` pauses count as a strain signal; auto-pauses (tab hidden) don't. */
+  function setPaused(p, byUser) {
+    if (p === S.paused) return;
     S.paused = p;
     S.lastTs = null;
+    if (p) S.userPaused = !!byUser;
+    if (p && byUser) S.stats.pauses++;
     S.ui.hud.classList.toggle('paused', p);
     S.ui.pause.title = p ? 'Resume (Space)' : 'Pause (Space)';
   }
 
   function setWpm(v) {
-    S.wpm = clamp(Store.round5(v), 60, 1500);
+    S.wpm = clamp(Store.round5(v), Store.WPM_MIN, Store.WPM_MAX);
     renderHud();
   }
 
   function setSize(v) {
     if (S.mode !== 'chunk') return;
-    S.size = clamp(v, 1, 6);
+    S.size = clamp(v, Store.SIZE_MIN, Store.SIZE_MAX);
     S.unit = chunkAt(S.unit ? S.unit.a : 0);
     renderHud();
   }
 
+  /** Index of the word the guide is on right now. */
+  function position() {
+    const u = S.unit;
+    if (!u) return S.words.length;
+    if (S.mode === 'pacer' && S.delay <= 0) {
+      return u.a + Math.floor(clamp(S.t / unitDuration(u), 0, 1) * (u.b - u.a + 1));
+    }
+    return u.a;
+  }
+
+  /**
+   * Move the guide to word i. Going back counts as a re-read and those words
+   * aren't counted twice; going forward counts as a skip and the skipped words
+   * aren't counted as read.
+   */
   function jumpTo(i) {
+    if (S.unit) {
+      const pos = position();
+      S.read += pos - S.unit.a; // words already passed in the current unit
+      if (i < pos) S.read = Math.max(0, S.read - (pos - i));
+      if (i < pos - 1) S.stats.regressions++;
+      else if (i > pos + 1) S.stats.skips++;
+    }
     S.line = null;
     S.unit = nextUnit(i);
     S.t = 0;
     S.delay = 350;
     if (!S.unit) finish('end');
+  }
+
+  /** First word of the visual line that contains word i. */
+  function lineStartOf(i) {
+    let cur = null;
+    while (i > 0 && !(cur = rect(i))) i--;
+    if (!cur) return 0;
+    let start = i;
+    for (let k = i - 1; k >= 0 && i - k < 80; k--) {
+      const q = rect(k);
+      if (!q) continue;
+      if (!sameLine(q, cur)) break;
+      cur = q;
+      start = k;
+    }
+    return start;
+  }
+
+  /** Back to the start of this line, or to the previous line if we just started this one. */
+  function rewind() {
+    if (!S.unit) return;
+    const here = lineStartOf(S.unit.a);
+    jumpTo(position() - here > 2 || here === 0 ? here : lineStartOf(here - 1));
   }
 
   function renderHud() {
@@ -308,7 +357,8 @@
     if (t && t !== S.ui.host && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     switch (e.key) {
-      case ' ': setPaused(!S.paused); break;
+      case ' ': setPaused(!S.paused, true); break;
+      case 'Backspace': rewind(); break;
       case 'Escape': finish('user'); break;
       case 'ArrowRight': case '+': case '=': setWpm(S.wpm + 10); break;
       case 'ArrowLeft': case '-': setWpm(S.wpm - 10); break;
@@ -334,7 +384,7 @@
   }
 
   function onVisibility() {
-    if (S && !S.ended && document.hidden && !S.paused) setPaused(true);
+    if (S && !S.ended && document.hidden && !S.paused) setPaused(true, false);
   }
 
   function onResize() {
@@ -344,17 +394,18 @@
   }
 
   function onUiClick(e) {
-    const el = e.target.closest('[data-act], [data-fb]');
+    const el = e.target.closest('[data-act]');
     if (!el) return;
-    if (el.dataset.fb) { submit(el.dataset.fb); return; }
     switch (el.dataset.act) {
-      case 'pause': setPaused(!S.paused); break;
+      case 'pause': setPaused(!S.paused, true); break;
+      case 'back': rewind(); break;
       case 'slower': setWpm(S.wpm - 10); break;
       case 'faster': setWpm(S.wpm + 10); break;
       case 'smaller': setSize(S.size - 1); break;
       case 'bigger': setSize(S.size + 1); break;
       case 'finish': finish('user'); break;
       case 'close': teardown(); break;
+      case 'keep': keepSessionSettings(); break;
     }
   }
 
@@ -367,10 +418,9 @@
 
   function finish(reason) {
     if (!S || S.ended) return;
-    if (S.unit && S.mode === 'pacer' && S.delay <= 0) {
-      const n = S.unit.b - S.unit.a + 1;
-      S.read += Math.floor(clamp(S.t / unitDuration(S.unit), 0, 1) * n);
-    }
+    if (S.unit) S.read += position() - S.unit.a;
+    // Pausing and then pressing Finish is just stopping, not a struggle.
+    if (S.paused && S.userPaused) S.stats.pauses--;
     S.ended = true;
     cancelAnimationFrame(S.raf);
     const ui = S.ui;
@@ -380,54 +430,76 @@
     const seconds = S.active / 1000;
     const words = S.read;
     const wpm = seconds > 0 ? Math.round(words / (seconds / 60)) : 0;
-    const counted = words >= Store.MIN_WORDS && seconds >= Store.MIN_SECONDS;
-    S.result = { words, seconds };
-
     ui.cTitle.textContent = reason === 'end' ? 'You reached the end' : 'Session complete';
     ui.cWords.textContent = words;
     ui.cTime.textContent = fmtTime(seconds);
     ui.cWpm.textContent = wpm;
-    ui.ask.hidden = !counted;
-    ui.after.hidden = counted;
-    ui.next.textContent = counted ? '' : `Too short to count toward your progress. Read for at least ${Store.MIN_SECONDS} seconds and ${Store.MIN_WORDS} words.`;
+    ui.reason.textContent = '';
+    ui.next.textContent = 'Saving…';
+    ui.keep.hidden = true;
     ui.scrim.hidden = false;
-    (counted ? ui.rightBtn : ui.closeBtn).focus();
+    ui.closeBtn.focus();
 
-    if (!counted) save(null); // still remember any speed changes made during the session
+    const sess = S;
+    save(words, seconds).then(
+      (res) => { if (S === sess) showOutcome(res); },
+      (e) => { if (S === sess) ui.next.textContent = `Couldn't save this session (${e.message}).`; }
+    );
   }
 
-  async function save(feedback) {
+  async function save(words, seconds) {
     const state = await Store.load();
-    Store.recordSession(state, {
+    const res = Store.recordSession(state, {
       mode: S.mode,
-      words: S.result.words,
-      seconds: S.result.seconds,
+      words,
+      seconds,
+      startWpm: S.startWpm,
       endWpm: S.wpm,
+      startSize: S.startSize,
       chunkSize: S.size,
-      feedback,
+      regressions: S.stats.regressions,
+      pauses: Math.max(0, S.stats.pauses),
+      skips: S.stats.skips,
     });
     await Store.save(state);
-    return state;
+    return { state, ...res };
   }
 
-  async function submit(fb) {
-    if (!S || S.saving) return;
-    S.saving = true;
-    const state = await save(fb === 'skip' ? null : fb);
-    if (fb === 'skip') { teardown(); return; }
-
-    const t = state.training;
+  function nextText(t) {
     const delta = (n) => (n > 0 ? ` (+${n})` : n < 0 ? ` (${n})` : '');
-    let text;
     if (S.mode === 'chunk') {
-      text = `Next session: ${t.chunk.size} words at a time${delta(t.chunk.size - S.size)}, ${t.chunk.wpm} wpm${delta(t.chunk.wpm - S.wpm)}.`;
-    } else {
-      text = `Next session: ${t.pacer.wpm} wpm${delta(t.pacer.wpm - S.wpm)}.`;
+      return `Next session: ${t.chunk.size} words per jump${delta(t.chunk.size - S.size)}, ${t.chunk.wpm} wpm${delta(t.chunk.wpm - S.wpm)}.`;
     }
-    if (!state.profile) text = 'Take the speed test from the toolbar icon to get a personal plan.';
-    S.ui.ask.hidden = true;
-    S.ui.next.textContent = text;
-    S.ui.after.hidden = false;
+    return `Next session: ${t.pacer.wpm} wpm${delta(t.pacer.wpm - S.wpm)}.`;
+  }
+
+  function showOutcome({ state, entry, reason, adjusted }) {
+    const ui = S.ui;
+    const t = state.training;
+    if (!entry.counted) {
+      ui.next.textContent = `Too short to count toward your progress. Read for at least ${Store.MIN_SECONDS} seconds and ${Store.MIN_WORDS} words.`;
+      return;
+    }
+    if (!state.profile) {
+      ui.next.textContent = 'Take the speed test from the toolbar icon to get a personal plan.';
+      return;
+    }
+    ui.reason.textContent = reason;
+    ui.next.textContent = adjusted ? nextText(t) : `Auto-adjust is off, so the next session stays at ${S.wpm} wpm${S.mode === 'chunk' ? `, ${S.size} words per jump` : ''}.`;
+    const cur = S.mode === 'chunk' ? t.chunk : { wpm: t.pacer.wpm, size: S.size };
+    ui.keep.hidden = cur.wpm === S.wpm && cur.size === S.size;
+  }
+
+  /** Override the automatic change: next session uses exactly this session's settings. */
+  async function keepSessionSettings() {
+    const sess = S;
+    const state = await Store.load();
+    if (sess.mode === 'chunk') state.training.chunk = { size: sess.size, wpm: sess.wpm };
+    else state.training.pacer.wpm = sess.wpm;
+    await Store.save(state);
+    if (S !== sess) return;
+    S.ui.next.textContent = nextText(state.training);
+    S.ui.keep.hidden = true;
     S.ui.closeBtn.focus();
   }
 
@@ -486,8 +558,7 @@
     .stats { display: flex; justify-content: center; gap: 28px; margin: 16px 0 22px; color: var(--muted); font-size: 12px; }
     .stats b { display: block; font-size: 22px; font-weight: 700; color: var(--text); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
     p { margin: 0 0 12px; }
-    .q { font-weight: 600; }
-    .fb { display: flex; gap: 8px; }
+    .reason:empty { display: none; }
     .card button {
       all: unset; cursor: pointer; box-sizing: border-box; flex: 1; height: 40px; padding: 0 12px;
       display: inline-flex; align-items: center; justify-content: center;
@@ -499,7 +570,8 @@
     .card button.primary { background: var(--accent); border-color: transparent; color: var(--ink); }
     .card button.link { border: 0; height: 32px; margin-top: 10px; color: var(--muted); font-weight: 500; }
     .card button.link:hover { background: none; color: var(--text); }
-    .next { color: var(--muted); }
+    .next { color: var(--text); font-weight: 600; }
+    .reason { color: var(--muted); }
     .after button { width: 100%; }
   `;
 
@@ -509,6 +581,9 @@
       <button data-act="pause" title="Pause (Space)" aria-label="Pause or resume">
         <svg class="ic-pause" width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="3" y="2" width="3" height="10" rx="1"/><rect x="8" y="2" width="3" height="10" rx="1"/></svg>
         <svg class="ic-play" width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M4 2.2v9.6a.6.6 0 0 0 .9.5l7.4-4.8a.6.6 0 0 0 0-1L4.9 1.7a.6.6 0 0 0-.9.5z"/></svg>
+      </button>
+      <button data-act="back" title="Back a line (Backspace)" aria-label="Back a line">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.5H8.5a3 3 0 0 1 0 6H5"/><path d="M5.5 2.5l-2 2 2 2"/></svg>
       </button>
       <span class="sep"></span>
       <div class="ctl">
@@ -532,18 +607,11 @@
           <span><b class="c-time"></b>time</span>
           <span><b class="c-wpm"></b>wpm</span>
         </div>
-        <div class="ask">
-          <p class="q">How did the pace feel?</p>
-          <div class="fb">
-            <button data-fb="fast">Too fast</button>
-            <button data-fb="right" class="primary">Just right</button>
-            <button data-fb="easy">Too easy</button>
-          </div>
-          <button class="link" data-fb="skip">Skip</button>
-        </div>
-        <div class="after" hidden>
+        <div class="after">
+          <p class="reason"></p>
           <p class="next"></p>
           <button class="primary" data-act="close">Close</button>
+          <button class="link" data-act="keep" hidden>Keep this session's settings instead</button>
         </div>
       </div>
     </div>
@@ -566,8 +634,8 @@
       band: q('.band'), hl: q('.hl'), track: q('.track'), dot: q('.dot'),
       hud: q('.hud'), pause: q('[data-act="pause"]'), wpm: q('.wpm'), size: q('.size'),
       scrim: q('.scrim'), cTitle: q('#fr-title'), cWords: q('.c-words'), cTime: q('.c-time'), cWpm: q('.c-wpm'),
-      ask: q('.ask'), after: q('.after'), next: q('.next'),
-      rightBtn: q('[data-fb="right"]'), closeBtn: q('[data-act="close"]'),
+      reason: q('.reason'), next: q('.next'), keep: q('[data-act="keep"]'),
+      closeBtn: q('[data-act="close"]'),
     };
     for (const el of root.querySelectorAll('.size-ctl')) el.hidden = S.mode !== 'chunk';
     root.addEventListener('click', onUiClick);
@@ -614,6 +682,10 @@
       byNode: found.byNode,
       wpm: mode === 'chunk' ? t.chunk.wpm : t.pacer.wpm,
       size: t.chunk.size,
+      startWpm: mode === 'chunk' ? t.chunk.wpm : t.pacer.wpm,
+      startSize: t.chunk.size,
+      stats: { regressions: 0, pauses: 0, skips: 0 },
+      userPaused: false,
       unit: null,
       line: null,
       t: 0,

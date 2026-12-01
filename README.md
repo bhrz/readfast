@@ -19,17 +19,22 @@ There's no account. Your profile, goal and session history stay in `browser.stor
 | --- | --- |
 | First click | Speed test: read a ~390-word story, answer 3 questions. The result becomes your baseline wpm. |
 | Goal | Choose a target wpm and a number of weeks. FastRead turns this into a linear plan. |
-| Each session | Pick Pacer or Chunks and press **Start reading**. It starts from the first visible line, or from the text you selected. |
-| After a session | Rate the pace (Too fast, Just right or Too easy). The next session's speed or chunk size changes based on your answer. |
+| Each session | Pick Pacer or Chunks, adjust speed and words per jump if you like, and press **Start reading**. It starts from the first visible line, or from the text you selected. |
+| After a session | FastRead judges the session from how you read and sets the next one. It shows why, and you can keep the old settings instead. |
 
-**Progression** (`lib/store.js`):
-- The step size is `(goal − baseline) / (weeks × 5 sessions)`, kept between 5 and 30 wpm.
-- *Just right* adds one step, or two if you're behind the plan. *Too easy* adds two steps. *Too fast* takes one step back.
+**Progression** (`lib/store.js`), without asking you anything:
+- During a session the reader counts **re-reads** (Backspace, the rewind button, or clicking an earlier word), **pauses** you make, and any speed or chunk-size changes you make.
+- *Strain* is re-reads + ½ × pauses per 100 words. It's compared with the median of your last 8 sessions in the same mode. Until you have 3, fixed thresholds are used.
+- Strain at or below your usual: one step up (two if you're behind plan). Two smooth sessions in a row: two steps. A bit above usual: hold. Well above usual: one step back.
+- If you slowed down during the session, the next one starts at your slower pace, or a step lower if you still struggled. If you sped up and read smoothly, it builds on your new pace.
+- The step size is `(goal − baseline) / (weeks × 5 sessions)`, kept between 5 and 30 wpm. You can override it in Settings, or turn auto-adjust off.
 - In Chunks mode only one thing grows at a time. The chunk widens (2 → 5 words) when it's small for the current speed. Otherwise the speed goes up.
 - Sessions under 40 words or 15 seconds don't count. Any speed changes you made during them are still kept.
-- "Current speed" is the average of your last 3 sessions that weren't rated *Too fast*.
+- "Current speed" is the average of your last 3 sessions that weren't judged too hard.
 
-**While reading:** <kbd>Space</kbd> pauses, <kbd>←</kbd>/<kbd>→</kbd> change speed, <kbd>↑</kbd>/<kbd>↓</kbd> change chunk size, <kbd>Esc</kbd> finishes. Clicking a word moves the guide there.
+**Manual settings:** the popup has speed and words-per-jump controls for the selected method. Auto-adjust starts from whatever you set.
+
+**While reading:** <kbd>Space</kbd> pauses, <kbd>Backspace</kbd> goes back a line, <kbd>←</kbd>/<kbd>→</kbd> change speed, <kbd>↑</kbd>/<kbd>↓</kbd> change chunk size, <kbd>Esc</kbd> finishes. Clicking a word moves the guide there.
 
 ## Structure
 

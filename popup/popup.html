@@ -51,6 +51,28 @@
       </button>
     </div>
 
+    <div class="tune">
+      <div class="tune-row">
+        <label for="t-wpm">Speed</label>
+        <div class="stepper">
+          <button type="button" data-tune="wpm" data-d="-10" aria-label="Slower">−</button>
+          <input id="t-wpm" type="number" inputmode="numeric" step="10">
+          <span class="sfx">wpm</span>
+          <button type="button" data-tune="wpm" data-d="10" aria-label="Faster">+</button>
+        </div>
+      </div>
+      <div class="tune-row" id="t-size-row">
+        <label for="t-size">Words per jump</label>
+        <div class="stepper">
+          <button type="button" data-tune="size" data-d="-1" aria-label="Fewer words">−</button>
+          <input id="t-size" type="number" inputmode="numeric" step="1">
+          <span class="sfx"></span>
+          <button type="button" data-tune="size" data-d="1" aria-label="More words">+</button>
+        </div>
+      </div>
+      <p class="tune-note" id="t-note"></p>
+    </div>
+
     <button class="btn primary block" id="btn-start">Start reading</button>
     <p class="error" id="error" role="alert" hidden></p>
     <button class="btn block" id="btn-allow" hidden>Allow FastRead on this site</button>
@@ -66,6 +88,16 @@
       <div class="title">Settings</div>
       <span class="icon-btn-spacer"></span>
     </header>
+    <div class="list">
+      <label class="row" for="s-auto">
+        <span><b>Auto-adjust</b><small>After each session, tune speed and chunk size from how you read: re-reads, pauses and your own changes</small></span>
+        <input type="checkbox" id="s-auto" class="switch">
+      </label>
+      <div class="row">
+        <span><label for="s-step"><b>Adjustment size</b></label><small>How far speed moves per change</small></span>
+        <select id="s-step"></select>
+      </div>
+    </div>
     <div class="list">
       <button class="row" id="btn-retest">
         <span><b>Retake speed test</b><small>Re-measure your speed and restart the plan</small></span>
