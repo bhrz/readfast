@@ -26,3 +26,7 @@ The article in the screenshots is original sample text written for this listing.
 - **Tags:** speed reading, reading, productivity, focus, education.
 - **Support:** a GitHub issues URL or an email address you're happy to publish.
 - **Privacy policy:** not required. FastRead collects nothing (`data_collection_permissions: none`).
+
+## Icon
+
+`icons/icon.svg` rendered to transparent PNGs in `icons/` here (16–512 px). AMO takes the icon from the manifest; if the listing's **Images** page asks for one, upload `icons/icon-128.png`.
