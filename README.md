@@ -13,6 +13,25 @@ There's no account. Your profile, goal and session history stay in `browser.stor
 2. Click **Load Temporary Add-on…** and select `manifest.json` in this folder.
 3. Click the FastRead toolbar icon. On first run it opens the speed test.
 
+## Development
+
+```sh
+npm install
+npm test          # unit tests
+npm start         # launch Firefox with the add-on loaded (auto-reloads on save)
+npm run build     # test + lint + zip -> web-ext-artifacts/fastread-<version>.zip
+```
+
+## Releasing to addons.mozilla.org
+
+1. Bump `version` in `manifest.json` (and `package.json`).
+2. `npm run build`.
+3. Upload the zip at <https://addons.mozilla.org/developers/addon/submit/>, or from the CLI:
+   `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… npm run submit`
+   (keys: <https://addons.mozilla.org/developers/addon/api/key/>). Listing text and reviewer notes are in `store/amo-metadata.json`.
+
+The package is unminified source, so no separate source upload is needed.
+
 ## How it works
 
 | Step | What happens |
@@ -60,6 +79,7 @@ lib/base.css         design tokens (light/dark)
 popup/               toolbar popup: progress, method picker, settings
 setup/               speed test + goal setup (opens in a tab)
 content/reader.js    injected on demand: pacer + chunking overlay
+store/               AMO listing metadata
 tests/               unit tests for lib/pacing.js: node --test tests/*.test.js
 ```
 
@@ -69,3 +89,7 @@ The reader never changes the page's DOM. It finds words with `Range` objects and
 
 - Firefox doesn't let extensions run on `about:` pages, Reader View, the PDF viewer or addons.mozilla.org.
 - Text inside iframes isn't included.
+
+## License
+
+MIT

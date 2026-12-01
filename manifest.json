@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FastRead",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Train to read faster with a visual pacer and word chunking, applied to whatever you're reading.",
   "icons": {
     "48": "icons/icon.svg",

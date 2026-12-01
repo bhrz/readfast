@@ -1,0 +1,15 @@
+{
+  "categories": [
+    "other"
+  ],
+  "summary": {
+    "en-US": "Read faster on any web page. A visual pacer and word chunking that adapt to your pace as you read. No account, no tracking."
+  },
+  "description": {
+    "en-US": "FastRead helps you read faster on the pages you already read: articles, docs, blog posts.\n\n<b>Two training methods</b>\n• <b>Pacer</b>: a guide sweeps under each line at your target speed, and your eyes follow it.\n• <b>Chunks</b>: groups of words light up in turn, so you learn to take in several words at a glance.\n\n<b>Adaptive pace</b>\nThe pace adjusts while you read. It speeds up while you read smoothly and backs off when you re-read or pause. Your own speed changes always take priority.\n\n<b>Your plan</b>\nStart with a 2-minute speed test (a short story and 3 questions), set a target speed and a number of weeks, and FastRead builds a plan and tracks your progress.\n\n<b>Controls</b>\nSpace pauses, Backspace goes back a line, ←/→ change speed, ↑/↓ change chunk size, Esc finishes. Click any word to move the guide there.\n\n<b>Private by design</b>\nNo account, no tracking, no network requests. Your profile and history stay in your browser's local storage, and nothing is logged in private windows.\n\nFastRead never changes the page. It draws its own overlay on top.\n\nLimits: Firefox doesn't allow add-ons on about: pages, Reader View, the PDF viewer or addons.mozilla.org. Text inside iframes isn't included."
+  },
+  "version": {
+    "license": "MIT",
+    "approval_notes": "No build step, minification or bundling: the package is the source as-is.\n\nPermissions:\n- scripting + host <all_urls>: when the user clicks \"Start reading\" in the popup, the popup injects lib/pacing.js, lib/store.js and content/reader.js into the active tab. Nothing is injected automatically; there are no content_scripts and no background script.\n- storage: profile, goal and session history in storage.local.\n- activeTab: current tab URL, used to show the per-site baseline.\n\nNo network requests, no remote code, no analytics.\n\nTo test: click the toolbar icon. The first run opens the speed test (setup/setup.html). Finish it, then open any article and press \"Start reading\"."
+  }
+}
