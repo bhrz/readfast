@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FastRead · Setup</title>
+  <link rel="icon" href="../icons/icon.svg">
+  <link rel="stylesheet" href="../lib/base.css">
+  <link rel="stylesheet" href="setup.css">
+</head>
+<body>
+  <header class="site"><div class="brand"><img src="../icons/icon.svg" alt="">FastRead</div></header>
+
+  <main class="wrap">
+    <!-- 1. Intro -->
+    <section data-step="intro" hidden>
+      <p class="eyebrow">Step 1 of 2 · Speed test</p>
+      <h1>Let's measure your reading speed</h1>
+      <p class="lead">You'll read a short story (about 400 words), then answer three quick questions about it.</p>
+      <ul class="tips">
+        <li>Read at your <b>normal</b> pace. Don't rush, since this sets your starting point.</li>
+        <li>The timer starts when you press <b>Start</b> and stops when you press <b>Done</b>.</li>
+        <li>You won't be able to look back at the text during the questions.</li>
+      </ul>
+      <button class="btn primary lg" id="btn-begin">Start reading</button>
+    </section>
+
+    <!-- 2. Reading -->
+    <section data-step="read" hidden>
+      <article class="passage">
+        <h2 id="p-title"></h2>
+        <div id="p-body"></div>
+      </article>
+      <div class="dock"><button class="btn primary lg" id="btn-done">Done reading</button></div>
+    </section>
+
+    <!-- 3. Quiz -->
+    <section data-step="quiz" hidden>
+      <p class="eyebrow">Quick check</p>
+      <h1>What do you remember?</h1>
+      <form id="quiz" class="quiz"></form>
+      <button class="btn primary lg" id="btn-score" disabled>See my result</button>
+    </section>
+
+    <!-- 4. Result -->
+    <section data-step="result" hidden>
+      <p class="eyebrow">Your result</p>
+      <div class="result"><span id="r-wpm">0</span><span class="r-unit">words per minute</span></div>
+      <p class="lead" id="r-note"></p>
+      <div class="actions">
+        <button class="btn primary lg" id="btn-to-goal">Set my goal</button>
+        <button class="btn ghost" id="btn-retry">Retake test</button>
+      </div>
+    </section>
+
+    <!-- 5. Goal -->
+    <section data-step="goal" hidden>
+      <p class="eyebrow" id="g-eyebrow">Step 2 of 2 · Goal</p>
+      <h1>Where do you want to be?</h1>
+      <p class="lead">Starting from <b id="g-base">0</b> wpm.</p>
+
+      <div class="field">
+        <div class="field-head"><label for="g-wpm">Target speed</label><output id="g-wpm-out"></output></div>
+        <input type="range" id="g-wpm" step="10">
+        <div class="chips" id="g-wpm-chips"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-head"><label for="g-weeks">Timeframe</label><output id="g-weeks-out"></output></div>
+        <input type="range" id="g-weeks" min="2" max="24" step="1">
+        <div class="chips" id="g-weeks-chips"></div>
+      </div>
+
+      <div class="plan">
+        <p id="g-plan"></p>
+        <span class="tag" id="g-tag"></span>
+      </div>
+      <p class="fine" id="g-warn" hidden>Above about 500 wpm, comprehension usually starts to drop. FastRead will keep asking how each session felt and slow down if you need it.</p>
+
+      <button class="btn primary lg" id="btn-save">Save goal</button>
+    </section>
+
+    <!-- 6. Done -->
+    <section data-step="done" hidden>
+      <p class="eyebrow">All set</p>
+      <h1>You're ready to train</h1>
+      <ol class="howto">
+        <li><span>1</span>Open any article you want to read.</li>
+        <li><span>2</span>Click the FastRead icon in the toolbar.</li>
+        <li><span>3</span>Pick <b>Pacer</b> or <b>Chunks</b> and press <b>Start reading</b>.</li>
+      </ol>
+      <p class="lead">After each session, tell FastRead how the pace felt. It raises your speed or chunk size a little at a time, and slows down when you need it to.</p>
+      <button class="btn primary lg" id="btn-close">Close this tab</button>
+    </section>
+  </main>
+
+  <script src="../lib/store.js"></script>
+  <script src="passages.js"></script>
+  <script src="setup.js"></script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+:root {
+  --bg: #ffffff;
+  --surface: #f5f5f7;
+  --text: #18181b;
+  --muted: #6e6e78;
+  --line: #e6e6ea;
+  --accent: #3b5bdb;
+  --accent-hover: #3350c4;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(59, 91, 219, 0.1);
+  --danger: #d6336c;
+  --radius: 12px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151518;
+    --surface: #1f1f23;
+    --text: #ededf0;
+    --muted: #9b9ba6;
+    --line: #2c2c32;
+    --accent: #7b91ff;
+    --accent-hover: #93a4ff;
+    --accent-ink: #0e1120;
+    --accent-soft: rgba(123, 145, 255, 0.14);
+    --danger: #f06595;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-weight: 600;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.btn:hover { background: var(--surface); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.ghost:hover { color: var(--text); background: var(--surface); }
+.btn.block { width: 100%; }
+.btn[disabled] { opacity: 0.4; cursor: default; transform: none; }
+
+.muted { color: var(--muted); }
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.brand img { width: 20px; height: 20px; display: block; }
+
+kbd {
+  font: 500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  color: var(--muted);
+}

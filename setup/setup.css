@@ -1,0 +1,129 @@
+body { font-size: 16px; }
+
+.site {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 24px 24px 0;
+}
+
+.wrap {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 48px 24px 96px;
+}
+
+section { display: flex; flex-direction: column; gap: 20px; animation: in 0.25s ease-out; }
+@keyframes in { from { opacity: 0; transform: translateY(6px); } }
+
+.eyebrow {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+h1 { font-size: 30px; line-height: 1.2; letter-spacing: -0.025em; margin-top: -8px; }
+.lead { color: var(--muted); font-size: 16.5px; line-height: 1.6; }
+.lead b { color: var(--text); }
+.fine { font-size: 13.5px; color: var(--muted); }
+
+.btn.lg { height: 48px; padding: 0 26px; font-size: 15.5px; align-self: flex-start; border-radius: 12px; }
+
+.tips {
+  margin: 0;
+  padding: 18px 20px 18px 38px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+}
+.tips b { color: var(--text); font-weight: 600; }
+
+/* Reading */
+.passage {
+  font-family: Charter, "Iowan Old Style", Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  line-height: 1.7;
+}
+.passage h2 { font-size: 26px; letter-spacing: -0.01em; margin-bottom: 18px; }
+.passage p { margin: 0 0 1em; }
+.dock {
+  position: sticky;
+  bottom: 0;
+  padding: 20px 0 24px;
+  background: linear-gradient(transparent, var(--bg) 35%);
+}
+
+/* Quiz */
+.quiz { display: flex; flex-direction: column; gap: 26px; }
+.quiz fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.quiz legend { font-weight: 600; margin-bottom: 10px; padding: 0; }
+.opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.opt:hover { border-color: var(--muted); }
+.opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.opt input { accent-color: var(--accent); margin: 0; }
+
+/* Result */
+.result { display: flex; align-items: baseline; gap: 12px; }
+#r-wpm { font-size: 72px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.r-unit { color: var(--muted); font-size: 18px; }
+.actions { display: flex; gap: 8px; align-items: center; }
+
+/* Goal */
+.field { display: grid; gap: 12px; padding: 18px 20px; background: var(--surface); border-radius: var(--radius); }
+.field-head { display: flex; justify-content: space-between; align-items: baseline; }
+.field-head label { font-weight: 600; }
+.field-head output { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--bg);
+  font-size: 13px;
+  color: var(--muted);
+}
+.chips button:hover { color: var(--text); border-color: var(--muted); }
+.chips button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+.plan { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.plan p { color: var(--muted); }
+.plan p b { color: var(--text); }
+.tag {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tag.warn { background: rgba(240, 140, 0, 0.12); color: #d9480f; }
+@media (prefers-color-scheme: dark) { .tag.warn { color: #ffa94d; } }
+
+/* Done */
+.howto { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.howto li { display: flex; align-items: center; gap: 14px; }
+.howto span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 13.5px;
+}
