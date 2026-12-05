@@ -42,15 +42,8 @@ npm run build     # test + lint + zip -> web-ext-artifacts/fastread-<version>.zi
 
 Bug reports and pull requests are welcome in [Issues](https://github.com/bhrz/readfast/issues). Please run `npm test` and `npm run lint` before opening a PR.
 
-### Releasing to addons.mozilla.org
-
-1. Bump `version` in `manifest.json` (and `package.json`).
-2. `npm run build`.
-3. Upload the zip at <https://addons.mozilla.org/developers/addon/submit/>, or from the CLI:
-   `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… npm run submit`
-   (keys: <https://addons.mozilla.org/developers/addon/api/key/>). Listing text and reviewer notes are in `store/amo-metadata.json`.
-
-The package is unminified source, so no separate source upload is needed.
+### URL to the add-on of Firefox marketplace:
+<https://addons.mozilla.org/en-US/firefox/addon/fastread-speed-reading-trainer/>
 
 ## How it works
 
